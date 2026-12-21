@@ -45,6 +45,10 @@ h3{font-size:1.8rem;letter-spacing:-.028em}
 footer{border-top:1px solid var(--line);padding-block:2rem;color:var(--quiet);font-size:.88rem}.foot{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem 2rem;flex-wrap:wrap}.foot p{margin:0}
 @media(max-width:760px){.wrap{width:calc(100% - 2rem)}.hero{grid-template-columns:1fr}.grid{grid-template-columns:1fr}.card .code{margin-bottom:.7rem}}
 @media(max-width:420px){.pair{grid-template-columns:1fr}.head-inner{gap:.25rem}.nav{gap:1rem}}
+section[id]{scroll-margin-top:1.5rem}
+.card>a,.nav a{display:inline-flex;align-items:center;min-height:44px}
+.card a,.record a{overflow-wrap:anywhere}
+@media(forced-colors:active){a:focus-visible{outline:3px solid Highlight}}
 </style>
 </head>
 <body>
@@ -57,7 +61,7 @@ footer{border-top:1px solid var(--line);padding-block:2rem;color:var(--quiet);fo
     </nav>
   </div>
 </header>
-<main id="main" class="wrap">
+<main id="main" tabindex="-1" class="wrap">
   <section class="hero" aria-labelledby="hero-title">
     <div>
       <p class="eyebrow">An archive of Korean craft</p>
@@ -97,9 +101,9 @@ footer{border-top:1px solid var(--line);padding-block:2rem;color:var(--quiet);fo
     <h2 id="technique-title">Three paths into Korean craft</h2>
     <p class="section-intro">Start with the material. Each entry links to the corresponding record on the KNNN site.</p>
     <div class="grid">
-      <article class="card"><span class="code">TECHNIQUE / 01</span><h3>Najeonchilgi <span class="korean" lang="ko">나전칠기</span></h3><p>Mother-of-pearl is cut and arranged against lacquer, so the pattern changes with the angle of the light.</p><a href="https://knnn.co.kr/app/theme/basic/editorial/najeonchilgi.html">Read about Najeonchilgi at KNNN</a></article>
-      <article class="card"><span class="code">TECHNIQUE / 02</span><h3>Yugi <span class="korean" lang="ko">유기</span></h3><p>Korean metalwork known for vessels and tableware made from copper alloys. Some pieces are cast; forged bangjja yugi is hammered into shape.</p><a href="https://knnn.co.kr/app/theme/basic/editorial/yugi.html">Read about Yugi at KNNN</a></article>
-      <article class="card"><span class="code">TECHNIQUE / 03</span><h3>Hanji <span class="korean" lang="ko">한지</span></h3><p>Korean handmade paper traditionally made with paper mulberry fibres. It can be layered, folded, or shaped to suit the work. <a href="https://ich.unesco.org/en/RL/traditional-knowledge-and-skills-associated-with-the-production-of-hanji-and-related-cultural-practices-in-the-republic-of-korea-02264">UNESCO reference</a></p><a href="https://knnn.co.kr/app/theme/basic/editorial/hanji.html">Read about Hanji at KNNN</a></article>
+      <article class="card" id="najeonchilgi"><span class="code">TECHNIQUE / 01</span><h3>Najeonchilgi <span class="korean" lang="ko">나전칠기</span></h3><p>Mother-of-pearl is cut and arranged against lacquer, so the pattern changes with the angle of the light.</p><a href="https://knnn.co.kr/app/theme/basic/editorial/najeonchilgi.html">Read about Najeonchilgi at KNNN</a></article>
+      <article class="card" id="yugi"><span class="code">TECHNIQUE / 02</span><h3>Yugi <span class="korean" lang="ko">유기</span></h3><p>Korean metalwork known for vessels and tableware made from copper alloys. Some pieces are cast; forged bangjja yugi is hammered into shape.</p><a href="https://knnn.co.kr/app/theme/basic/editorial/yugi.html">Read about Yugi at KNNN</a></article>
+      <article class="card" id="hanji"><span class="code">TECHNIQUE / 03</span><h3>Hanji <span class="korean" lang="ko">한지</span></h3><p>Korean handmade paper traditionally made with paper mulberry fibres. It can be layered, folded, or shaped to suit the work. <a href="https://ich.unesco.org/en/RL/traditional-knowledge-and-skills-associated-with-the-production-of-hanji-and-related-cultural-practices-in-the-republic-of-korea-02264">Hanji on UNESCO’s heritage list</a></p><a href="https://knnn.co.kr/app/theme/basic/editorial/hanji.html">Read about Hanji at KNNN</a></article>
     </div>
   </section>
 
@@ -108,8 +112,8 @@ footer{border-top:1px solid var(--line);padding-block:2rem;color:var(--quiet);fo
     <h2 id="collection-title">Makers &amp; works</h2>
     <p class="section-intro">Follow the people who practise a technique and the objects that show what it can do.</p>
     <div class="pair">
-      <article class="record"><h3>Makers</h3><p>People, workshops, and working methods.</p><a class="cta" href="https://knnn.co.kr/app/theme/basic/editorial/artisans.html">Visit KNNN’s artisans index <span aria-hidden="true">↗</span></a></article>
-      <article class="record"><h3>Works</h3><p>Objects, materials, and the techniques used to make them.</p><a class="cta" href="https://knnn.co.kr/app/theme/basic/editorial/works.html">Visit KNNN’s works index <span aria-hidden="true">↗</span></a></article>
+      <article class="record"><h3>Makers</h3><p>Look for the maker’s tools and the order in which they use them. What does each step change in the material?</p><a class="cta" href="https://knnn.co.kr/app/theme/basic/editorial/artisans.html">Visit KNNN’s artisans index <span aria-hidden="true">↗</span></a></article>
+      <article class="record"><h3>Works</h3><p>Start with the surface. Follow the edge of a shell inlay or the curve of a brass vessel to see how the maker shaped the work.</p><a class="cta" href="https://knnn.co.kr/app/theme/basic/editorial/works.html">Visit KNNN’s works index <span aria-hidden="true">↗</span></a></article>
     </div>
   </section>
 
