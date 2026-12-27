@@ -50,6 +50,12 @@ section[id]{scroll-margin-top:1.5rem}
 .card>a,.nav a{display:inline-flex;align-items:center;min-height:44px}
 .card a,.record a{overflow-wrap:anywhere}
 @media(forced-colors:active){a:focus-visible{outline:3px solid Highlight}}
+.object-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:clamp(1rem,3vw,2.3rem);margin-top:1rem}
+.object-layout>*{min-width:0}
+.object-photo{margin:0}
+.object-photo img{width:100%;height:auto;display:block;border:1px solid var(--line)}
+.object-photo figcaption{margin-top:.6rem;font-size:.78rem;color:var(--quiet)}
+@media(max-width:760px){.object-layout{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -121,14 +127,23 @@ section[id]{scroll-margin-top:1.5rem}
       <p class="eyebrow">Reference object / 001 · Museum collection</p>
       <h3 id="reference-001-title">Peony-scroll lacquer box <span class="korean" lang="ko">나전칠 모란 넝쿨무늬 상자</span></h3>
       <p>Joseon dynasty, 15th–16th century · Korea</p>
-      <p>A tiny lacquer box whose shell inlay forms a continuous peony pattern. The museum identifies its design as an example of how early Joseon lacquer artists developed the inherited inlay tradition: the floral motif extends across the surface, with the dark lacquer left visible between the shell pieces.</p>
-      <p><strong>Material:</strong> lacquer with mother-of-pearl inlay<br>
-      <strong>Dimensions:</strong> 1.9 cm high, 9.8 × 9.8 cm<br>
-      <strong>Collection:</strong> The Metropolitan Museum of Art, New York<br>
-      <strong>Object number:</strong> 2015.500.3.2a, b</p>
-      <p>This is a historical reference held by the museum, not a KNNN-owned or KNNN-made object. Explore the museum's photograph and complete catalogue entry to study its surface.</p>
-      <a class="cta" href="https://www.metmuseum.org/art/collection/search/40499">View the object at The Met <span aria-hidden="true">↗</span></a>
-      <p><a href="#najeonchilgi">Related technique: Najeonchilgi</a></p>
+      <div class="object-layout">
+        <figure class="object-photo">
+          <img src="assets/objects/met-40499-peony-scroll-box.jpg" width="1000" height="1000" loading="lazy" decoding="async" alt="Small square dark lacquer box with iridescent mother-of-pearl peony flowers, leaves and curved stems across the lid.">
+          <figcaption>Photograph of the original object: The Metropolitan Museum of Art, Gift of Florence and Herbert Irving, 2015 (2015.500.3.2a, b). <a href="https://www.metmuseum.org/hubs/open-access">Public domain (CC0).</a></figcaption>
+        </figure>
+        <div>
+          <p>A small lacquer box whose shell inlay forms a continuous peony pattern. The museum identifies its design as an example of how early Joseon lacquer artists developed the inherited inlay tradition.</p>
+          <p><strong>What to notice:</strong> Follow the curved stems between the flowers and leaves. The dark lacquer creates space around the luminous shell shapes, and the decoration continues down the sides of the box.</p>
+          <p><strong>Material:</strong> lacquer with mother-of-pearl inlay<br>
+          <strong>Dimensions:</strong> 1.9 cm high, 9.8 × 9.8 cm<br>
+          <strong>Collection:</strong> The Metropolitan Museum of Art, New York<br>
+          <strong>Object number:</strong> 2015.500.3.2a, b</p>
+          <p>This is a historical reference held by the museum, not a KNNN-owned or KNNN-made object.</p>
+          <a class="cta" href="https://www.metmuseum.org/art/collection/search/40499">Source: The Met collection record <span aria-hidden="true">↗</span></a>
+          <p><a href="#najeonchilgi">Related technique: Najeonchilgi</a></p>
+        </div>
+      </div>
     </article>
     <article class="record" id="reference-002" aria-labelledby="reference-002-title" style="margin-top:1rem">
       <p class="eyebrow">Reference object / 002 · Museum collection</p>
