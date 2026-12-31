@@ -1,0 +1,23 @@
+name: KNNN hosting connection check
+on:
+  push:
+    branches: [wish-work]
+    paths: ['.github/workflows/hosting-check.yml']
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify hosting TLS before using any credentials
+        shell: python
+        run: |
+          import ftplib, ssl
+          client = ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=15)
+          try:
+              client.connect("wkrof.dothome.co.kr", 21)
+              print("FTP connected", flush=True)
+              client.auth()
+              print("FTPS verified", flush=True)
+          finally:
+              client.close()
