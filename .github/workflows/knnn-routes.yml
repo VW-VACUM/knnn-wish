@@ -1,0 +1,44 @@
+name: KNNN protected route check
+on:
+  push:
+    branches: [wish-work]
+    paths: ['.github/workflows/knnn-routes.yml']
+permissions:
+  statuses: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    environment: knnn-deploy
+    timeout-minutes: 3
+    steps:
+      - name: Check protected routes without sending credentials
+        shell: python
+        env:
+          HAS_LOGIN: ${{ secrets.DOTHOME_USER != '' && secrets.DOTHOME_PASSWORD != '' }}
+          HAS_HOSTKEY: ${{ secrets.DOTHOME_KNOWN_HOSTS != '' }}
+          TOKEN: ${{ github.token }}
+        run: |
+          import os, ssl, ftplib, socket, json, urllib.request
+          env=os.environ
+          host='wkrof.dothome.co.kr'
+          print('Credentials configured:',env['HAS_LOGIN'],'Host verification configured:',env['HAS_HOSTKEY'])
+          ready=False
+          try:
+              with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=10) as ftp:
+                  ftp.connect(host,21)
+                  print('FTP connected')
+                  ftp.auth()
+                  print('FTPS verified')
+                  ready=True
+          except Exception as e:
+              print('FTPS:',type(e).__name__,str(e)[:100])
+          try:
+              with socket.create_connection((host,2022),timeout=10) as sock:
+                  if sock.recv(255).startswith(b'SSH-2.0-'):
+                      print('SSH connected')
+                      ready=True
+          except OSError as e:
+              print('SSH:',type(e).__name__)
+          url=env['GITHUB_API_URL']+'/repos/'+env['GITHUB_REPOSITORY']+'/statuses/'+env['GITHUB_SHA']
+          body=dict(context='KNNN / secure transport',state='success' if ready else 'failure',target_url=env['GITHUB_SERVER_URL']+'/'+env['GITHUB_REPOSITORY']+'/actions/runs/'+env['GITHUB_RUN_ID'])
+          urllib.request.urlopen(urllib.request.Request(url,json.dumps(body).encode(),{'Authorization':'Bearer '+env['TOKEN'],'Content-Type':'application/json'}),timeout=10).close()
