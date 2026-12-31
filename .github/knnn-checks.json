@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "entry": "index.html",
+  "language": "en",
+  "title": "KNNN Archive | Korean Craft, Makers &amp; Works",
+  "internalTargets": [
+    "main",
+    "techniques",
+    "collection",
+    "about",
+    "contact",
+    "najeonchilgi-study",
+    "yugi-study",
+    "hanji-study",
+    "reference-001",
+    "reference-002",
+    "munsal"
+  ],
+  "localImages": [
+    "assets/objects/met-39957-goryeo-chrysanthemum-box.jpg",
+    "assets/objects/bangjja-tableware-solanee.jpg",
+    "assets/objects/hanji-window-caroline-knox.jpg",
+    "assets/objects/met-40499-peony-scroll-box.jpg",
+    "assets/objects/gogung-changdeok-6453.jpg"
+  ],
+  "missingTargets": [],
+  "duplicateIds": []
+}
