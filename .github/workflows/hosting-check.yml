@@ -1,4 +1,4 @@
-name: KNNN hosting connection check
+name: KNNN SSH connection check
 on:
   push:
     branches: [wish-work]
@@ -7,17 +7,21 @@ permissions: {}
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 12
     steps:
-      - name: Verify hosting TLS before using any credentials
+      - name: Check SSH availability without login
         shell: python
         run: |
-          import ftplib, ssl
-          client = ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=15)
-          try:
-              client.connect("wkrof.dothome.co.kr", 21)
-              print("FTP connected", flush=True)
-              client.auth()
-              print("FTPS verified", flush=True)
-          finally:
-              client.close()
+          import socket, time
+          for attempt in range(6):
+              try:
+                  with socket.create_connection(('wkrof.dothome.co.kr',2022),timeout=10) as conn:
+                      if conn.recv(255).startswith(b'SSH-2.0-'):
+                          print('SSH ready; no login attempted')
+                          break
+              except OSError:
+                  pass
+              if attempt < 5:
+                  time.sleep(115)
+          else:
+              raise SystemExit('SSH not available')
