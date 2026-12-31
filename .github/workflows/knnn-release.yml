@@ -1,0 +1,125 @@
+name: KNNN Korean editorial release
+on:
+  push:
+    branches: [wish-work]
+    paths: ['.github/workflows/knnn-release.yml', 'knnn-release/request.json']
+permissions:
+  contents: read
+  statuses: write
+concurrency:
+  group: knnn-dothome-test
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    environment: knnn-deploy
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            knnn-release
+      - name: Verify request and publish only a matching revision
+        shell: python
+        env:
+          LOGIN: ${{ secrets.DOTHOME_USER }}
+          SSHPASS: ${{ secrets.DOTHOME_PASSWORD }}
+          TRUST: ${{ secrets.DOTHOME_KNOWN_HOSTS }}
+          TOKEN: ${{ github.token }}
+        run: |
+          import os,json,hashlib,re,subprocess,tempfile,urllib.request,secrets,time,shutil
+          from pathlib import Path
+          env=os.environ
+          host='wkrof.dothome.co.kr'
+          def digest(data): return hashlib.sha256(data).hexdigest()
+          def require(ok,msg):
+              if not ok: raise RuntimeError(msg)
+          def status(state,msg):
+              base=env['GITHUB_REPOSITORY']
+              body=dict(context='KNNN / Korean release',state=state,description=msg,target_url=env['GITHUB_SERVER_URL']+'/'+base+'/actions/runs/'+env['GITHUB_RUN_ID'])
+              url=env['GITHUB_API_URL']+'/repos/'+base+'/statuses/'+env['GITHUB_SHA']
+              urllib.request.urlopen(urllib.request.Request(url,json.dumps(body).encode(),{'Authorization':'Bearer '+env['TOKEN'],'Content-Type':'application/json'}),timeout=15).close()
+          def public(url):
+              with urllib.request.urlopen(url+'?v='+secrets.token_hex(8),timeout=15) as resp:
+                  require(resp.url.split('?')[0]==url,'Unexpected redirect')
+                  return digest(resp.read(3000001))
+          def request():
+              root=Path('knnn-release')
+              req=root/'request.json'
+              require(not root.is_symlink() and not req.is_symlink(),'Symlink refused')
+              if not req.exists(): return
+              spec=json.loads(req.read_text())
+              file=root/'index.html'
+              require(not file.is_symlink() and file.is_file(),'Missing HTML')
+              data=file.read_bytes()
+              before=spec['before']
+              after=digest(data)
+              require(re.fullmatch('[0-9a-f]{64}',before) and after==spec['after'] and before!=after,'Revision mismatch')
+              require(0<len(data)<=3000000 and b'</html>' in data.lower() and b'<?' not in data,'Invalid static HTML')
+              return before,after,data
+          def deploy(before,after,data):
+              require(all(env.get(k) for k in ['LOGIN','SSHPASS','TRUST']),'Missing deployment settings')
+              require(re.fullmatch('[A-Za-z0-9_-]+',env['LOGIN']),'Invalid login format')
+              if not shutil.which('sshpass'):
+                  subprocess.run(['sudo','apt-get','install','-y','sshpass'],check=True,env={'PATH':env['PATH']})
+              url='https://knnn.co.kr/app/theme/basic/editorial/index.html'
+              current=public(url)
+              if current==after: return 'Already published'
+              require(current==before,'Public revision changed')
+              keys=Path(env['RUNNER_TEMP'])/'known_hosts'
+              keys.write_text(env['TRUST'])
+              keys.chmod(0o600)
+              subprocess.run(['ssh-keygen','-F','['+host+']:2022','-f',str(keys)],check=True,stdout=subprocess.DEVNULL)
+              def remote(cmd,source=b''):
+                  subprocess.run(['sshpass','-e','ssh','-F','/dev/null','-p','2022','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(keys),'-o','ConnectTimeout=15','-o','NumberOfPasswordPrompts=1','-o','PreferredAuthentications=password','-l',env['LOGIN'],host,cmd],input=source,check=True,timeout=60,env={'PATH':env['PATH'],'SSHPASS':env['SSHPASS']})
+              tag=secrets.token_hex(12)
+              start='''set -eu
+          umask 077
+          cd "$HOME/html/app/theme/basic/editorial"
+          test -f index.html && test ! -L index.html || exit 1
+          backup="$HOME/.knnn-backups"
+          mkdir -p "$backup"
+          test ! -L "$backup"
+          chmod 700 "$backup"
+          check() { test "$(sha256sum "$1" | cut -d " " -f1)" = "$2"; }
+          tmp=.knnn-TAG.tmp
+          saved="$backup/TAG.html"
+          trap 'rm -f "$tmp"' EXIT
+          '''.replace('TAG',tag)
+              print('Backup ID:',tag,flush=True)
+              remote(start+f'''check index.html {before}
+          cp index.html "$saved"
+          check "$saved" {before}
+          set -C
+          cat > "$tmp"
+          check "$tmp" {after}
+          chmod 644 "$tmp"
+          check index.html {before}
+          mv -f "$tmp" index.html
+          ''',data)
+              for delay in (2,5,10):
+                  time.sleep(delay)
+                  try:
+                      if public(url)==after: return 'Published and verified'
+                  except OSError: pass
+              remote(start+f'''check index.html {after}
+          check "$saved" {before}
+          cp "$saved" "$tmp"
+          chmod 644 "$tmp"
+          check index.html {after}
+          mv -f "$tmp" index.html
+          check index.html {before}
+          ''')
+              raise RuntimeError('Public check failed; restored previous server file')
+          try:
+              release=request()
+              if release is None:
+                  print('No release request; no login or write')
+                  status('success','Ready for a request; credentials and access not tested')
+              else:
+                  status('pending','Checking source revision and access')
+                  status('success',deploy(*release))
+          except Exception:
+              status('failure','Release blocked; inspect run before retry')
+              raise
