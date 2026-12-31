@@ -1,0 +1,45 @@
+name: Verify KNNN publication
+on:
+  push:
+    branches: [wish-work]
+    paths: ['.github/knnn-test-request.txt']
+permissions: {}
+concurrency: knnn-dothome-test
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: knnn-deploy
+    steps:
+      - name: Check deployment settings
+        env:
+          TRUST: ${{ secrets.DOTHOME_KNOWN_HOSTS }}
+          LOGIN: ${{ secrets.DOTHOME_USER }}
+          PASS: ${{ secrets.DOTHOME_PASSWORD }}
+        run: |
+          test -n "$LOGIN" && test -n "$PASS" && test -n "$TRUST" || exit 1
+          umask 077
+          printf '%s\n' "$TRUST" > "$RUNNER_TEMP/hostkeys"
+          ssh-keygen -F '[wkrof.dothome.co.kr]:2022' -f "$RUNNER_TEMP/hostkeys" >/dev/null
+      - name: Create a unique text file, read it over HTTPS, then remove it
+        env:
+          LOGIN: ${{ secrets.DOTHOME_USER }}
+          SSHPASS: ${{ secrets.DOTHOME_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v sshpass >/dev/null || sudo apt-get install -y sshpass
+          [[ "$LOGIN" =~ ^[a-zA-Z0-9_-]+$ ]]
+          sshcmd=(sshpass -e ssh -p 2022 -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/hostkeys" -o NumberOfPasswordPrompts=1 -o PreferredAuthentications=password -o ForwardAgent=no -l "$LOGIN" wkrof.dothome.co.kr)
+          token=$(openssl rand -hex 16)
+          file=knnn-check-$token.txt
+          base=https://wkrof.dothome.co.kr/app/theme/basic/editorial
+          cdsite='cd "$HOME/html/app/theme/basic/editorial" && test -f index.html'
+          clean() {
+            "${sshcmd[@]}" "$cdsite && test \"\$(cat '$file')\" = '$token' && rm -- '$file'" || { echo "::error::Check cleanup of $file"; exit 1; }
+          }
+          "${sshcmd[@]}" "$cdsite && set -C && printf '%s' '$token' > '$file'"
+          trap clean EXIT
+          curl -fsS --max-time 20 "$base/$file" -o "$RUNNER_TEMP/check"
+          printf '%s' "$token" | cmp - "$RUNNER_TEMP/check"
+          echo "HTTPS response matched."
