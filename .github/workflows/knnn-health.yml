@@ -26,6 +26,15 @@ jobs:
             if (!response.ok) throw Error('HTTP '+response.status)
             if (!(await response.text()).includes(marker)) throw Error('Content mismatch')
           }
+          function ftps() {
+            return new Promise((resolve,reject)=>{
+              const probe = 'import ftplib, ssl; f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=10); f.connect("wkrof.dothome.co.kr",21); f.auth(); f.close()'
+              require('node:child_process').execFile('python3',['-c',probe],{timeout:15000},(err,stdout,stderr)=>{
+                if(!err) return resolve()
+                reject(Error(stderr.includes('500 AUTH')?'AUTH TLS unsupported':'FTPS unavailable'))
+              })
+            })
+          }
           function ssh() {
             return new Promise((resolve,reject)=>{
               const s=net.connect(2022,'wkrof.dothome.co.kr')
@@ -48,6 +57,7 @@ jobs:
             for(let i=1;i<=3;i++){
               try {await probe(); return name+' OK (attempt '+i+')'}
               catch(e){reason=String(e.cause?.code || e.code || e.message).replace(/[^a-zA-Z0-9 ._-]/g,'').slice(0,35)}
+              if(name==='SSH'||name==='FTPS') break
               if(i<3) await sleep(5000)
             }
             return name+' FAILED '+reason
@@ -56,13 +66,14 @@ jobs:
             const results=await Promise.all([
               check('Pages',()=>web('https://vw-vacum.github.io/knnn-wish/','KNNN Archive')),
               check('Dothome HTTPS',()=>web('https://wkrof.dothome.co.kr/app/theme/basic/editorial/','KNNN')),
-              check('SSH',ssh)
+              check('SSH',ssh),check('FTPS',ftps)
             ])
-            const failed=results.filter(x=>x.includes(' FAILED '))
+            const failed=results.slice(0,2).filter(x=>x.includes(' FAILED '))
+            if(results.slice(2).every(x=>x.includes(' FAILED '))) failed.push('SSH and FTPS unavailable')
             console.log(results.join('\n'))
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,results.map(x=>'- '+x+'\n').join(''))
             const body={context:'KNNN / daily health',state:failed.length?'failure':'success',
-              description:(failed.join(', ') || 'Pages, Dothome HTTPS and SSH reachable').slice(0,135),
+              description:(failed.join(', ') || 'Pages, Dothome HTTPS and secure transport reachable').slice(0,135),
               target_url:process.env.GITHUB_SERVER_URL+'/'+process.env.GITHUB_REPOSITORY+'/actions/runs/'+process.env.GITHUB_RUN_ID}
             const response=await fetch(process.env.GITHUB_API_URL+'/repos/'+process.env.GITHUB_REPOSITORY+'/statuses/'+process.env.GITHUB_SHA,
               {method:'POST',headers:{Authorization:'Bearer '+process.env.STATUS_TOKEN,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)})
