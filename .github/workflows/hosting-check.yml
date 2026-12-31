@@ -7,13 +7,21 @@ permissions: {}
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 2
     steps:
       - name: Check SSH availability without login
         shell: python
         run: |
           import socket, time
-          with socket.create_connection(('wkrof.dothome.co.kr',2022),timeout=15) as conn:
-              if not conn.recv(255).startswith(b'SSH-2.0-'):
-                  raise SystemExit("SSH banner unavailable")
-              print("SSH ready; no login attempted")
+          for attempt in range(1, 4):
+              try:
+                  with socket.create_connection(('wkrof.dothome.co.kr', 2022), timeout=10) as conn:
+                      if not conn.recv(255).startswith(b'SSH-2.0-'):
+                          raise SystemExit('SSH banner unavailable')
+                  print('SSH ready; no login attempted')
+                  break
+              except OSError as exc:
+                  print(f'Attempt {attempt}: {type(exc).__name__}: {exc}', flush=True)
+                  if attempt == 3:
+                      raise
+                  time.sleep(5)
