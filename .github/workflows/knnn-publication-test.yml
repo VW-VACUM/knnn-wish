@@ -11,23 +11,69 @@ jobs:
     timeout-minutes: 3
     environment: knnn-deploy
     steps:
-      - name: Check deployment settings
+      - name: Select verified transport before login
+        id: route
+        shell: python
         env:
           TRUST: ${{ secrets.DOTHOME_KNOWN_HOSTS }}
+        run: |
+          import os, socket, ssl, ftplib, subprocess, pathlib
+          host='wkrof.dothome.co.kr'
+          keys=pathlib.Path(os.environ['RUNNER_TEMP'])/'hostkeys'
+          keys.write_text(os.environ['TRUST'])
+          keys.chmod(0o600)
+          route=None
+          if subprocess.run(['ssh-keygen','-F',f'[{host}]:2022','-f',str(keys)],stdout=subprocess.DEVNULL).returncode==0:
+              try:
+                  with socket.create_connection((host,2022),timeout=10) as s:
+                      if s.recv(255).startswith(b'SSH-2.0-'): route='ssh'
+              except OSError:
+                  print('SSH unavailable')
+          if not route:
+              with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=12) as f:
+                  f.connect(host,21)
+                  f.auth()
+                  route='ftps'
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out: print('name='+route,file=out)
+      - name: Verify FTPS write, HTTPS read and cleanup
+        if: steps.route.outputs.name == 'ftps'
+        shell: python
+        env:
           LOGIN: ${{ secrets.DOTHOME_USER }}
           PASS: ${{ secrets.DOTHOME_PASSWORD }}
         run: |
-          test -n "$LOGIN" && test -n "$PASS" && test -n "$TRUST" || exit 1
-          umask 077
-          printf '%s\n' "$TRUST" > "$RUNNER_TEMP/hostkeys"
-          ssh-keygen -F '[wkrof.dothome.co.kr]:2022' -f "$RUNNER_TEMP/hostkeys" >/dev/null
-      - name: Create a unique text file, read it over HTTPS, then remove it
+          import os, ftplib, ssl, io, secrets, urllib.request
+          host='wkrof.dothome.co.kr'
+          if not os.environ['LOGIN'] or not os.environ['PASS']: raise SystemExit('Missing deployment settings')
+          token=secrets.token_hex(16)
+          name='knnn-check-'+token+'.txt'
+          data=token.encode()
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=15) as f:
+              f.connect(host,21)
+              f.auth()
+              f.login(os.environ['LOGIN'],os.environ['PASS'])
+              f.prot_p()
+              f.cwd('html/app/theme/basic/editorial')
+              files=f.nlst()
+              if 'index.html' not in files or name in files: raise SystemExit('Unexpected directory')
+              f.storbinary('STOR '+name,io.BytesIO(data))
+              try:
+                  with urllib.request.urlopen('https://'+host+'/app/theme/basic/editorial/'+name,timeout=15) as response:
+                      if response.read(64)!=data: raise SystemExit('HTTPS mismatch')
+              finally:
+                  buf=io.BytesIO()
+                  f.retrbinary('RETR '+name,buf.write)
+                  if buf.getvalue()!=data: raise SystemExit('Cleanup requires inspection')
+                  f.delete(name)
+      - name: Verify SSH write, HTTPS read and cleanup
+        if: steps.route.outputs.name == 'ssh'
         env:
           LOGIN: ${{ secrets.DOTHOME_USER }}
           SSHPASS: ${{ secrets.DOTHOME_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
+          test -n "$SSHPASS"
           command -v sshpass >/dev/null || sudo apt-get install -y sshpass
           [[ "$LOGIN" =~ ^[a-zA-Z0-9_-]+$ ]]
           sshcmd=(sshpass -e ssh -p 2022 -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/hostkeys" -o NumberOfPasswordPrompts=1 -o PreferredAuthentications=password -o ForwardAgent=no -l "$LOGIN" wkrof.dothome.co.kr)
