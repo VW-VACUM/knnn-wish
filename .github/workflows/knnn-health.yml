@@ -1,0 +1,72 @@
+name: KNNN daily health
+on:
+  schedule:
+    - cron: '0 23 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/knnn-health.yml']
+permissions:
+  statuses: write
+jobs:
+  health:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check public pages and SSH without login
+        env:
+          STATUS_TOKEN: ${{ github.token }}
+        run: |
+          node <<'NODE'
+          const net = require('node:net'), fs = require('node:fs')
+          const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+          async function web(url, marker) {
+            const response = await fetch(url,{signal:AbortSignal.timeout(10000),redirect:'error'})
+            if (!response.ok) throw Error('HTTP '+response.status)
+            if (!(await response.text()).includes(marker)) throw Error('Content mismatch')
+          }
+          function ssh() {
+            return new Promise((resolve,reject)=>{
+              const s=net.connect(2022,'wkrof.dothome.co.kr')
+              const timer=setTimeout(()=>s.destroy(Error('Timeout')),10000)
+              let banner=''
+              s.on('data',chunk=>{
+                banner+=chunk.toString('ascii')
+                if(banner.includes('\n') || banner.length>255){
+                  if(banner.startsWith('SSH-2.0-')) resolve()
+                  else reject(Error('Unexpected banner'))
+                  s.destroy()
+                }
+              })
+              s.on('error',reject)
+              s.on('close',()=>{clearTimeout(timer);reject(Error('Closed'))})
+            })
+          }
+          async function check(name, probe) {
+            let reason='OK'
+            for(let i=1;i<=3;i++){
+              try {await probe(); return name+' OK (attempt '+i+')'}
+              catch(e){reason=String(e.cause?.code || e.code || e.message).replace(/[^a-zA-Z0-9 ._-]/g,'').slice(0,35)}
+              if(i<3) await sleep(5000)
+            }
+            return name+' FAILED '+reason
+          }
+          async function run(){
+            const results=await Promise.all([
+              check('Pages',()=>web('https://vw-vacum.github.io/knnn-wish/','KNNN Archive')),
+              check('Dothome HTTPS',()=>web('https://wkrof.dothome.co.kr/app/theme/basic/editorial/','KNNN')),
+              check('SSH',ssh)
+            ])
+            const failed=results.filter(x=>x.includes(' FAILED '))
+            console.log(results.join('\n'))
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,results.map(x=>'- '+x+'\n').join(''))
+            const body={context:'KNNN / daily health',state:failed.length?'failure':'success',
+              description:(failed.join(', ') || 'Pages, Dothome HTTPS and SSH reachable').slice(0,135),
+              target_url:process.env.GITHUB_SERVER_URL+'/'+process.env.GITHUB_REPOSITORY+'/actions/runs/'+process.env.GITHUB_RUN_ID}
+            const response=await fetch(process.env.GITHUB_API_URL+'/repos/'+process.env.GITHUB_REPOSITORY+'/statuses/'+process.env.GITHUB_SHA,
+              {method:'POST',headers:{Authorization:'Bearer '+process.env.STATUS_TOKEN,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)})
+            if(!response.ok) throw Error('Status API '+response.status)
+          }
+          run().catch(e=>{console.error(e.message);process.exitCode=1})
+          NODE
