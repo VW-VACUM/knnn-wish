@@ -1,0 +1,183 @@
+name: KNNN replace five folktale samples with Bari
+on:
+  push:
+    branches: [wish-work]
+    paths: ['.github/workflows/folktales-bari.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  statuses: write
+concurrency:
+  group: knnn-dothome-test
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/wish-work'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    environment: knnn-deploy
+    steps:
+      - name: Prepare and verify the folktales page only
+        shell: python
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          import re
+          def render(s):
+              cards=list(re.finditer(r'''<article\b[^>]*\bclass=["']story-card["'][^>]*>.*?</article>''',s,re.S|re.I))
+              names=['해와 달이 된 오누이','흥부와 놀부','선녀와 나무꾼','은혜 갚은 까치','호랑이와 곶감']
+              if len(cards)!=5 or not all(n in m.group() for n,m in zip(names,cards)):
+                  raise RuntimeError('Unexpected story cards')
+              img='/data/file/folktales/3687844b72a4283c40e90ea2ccb6d806_UKeANxdP_11ce9499856aa61c794342f7522a21bf2b0314df.jpg'
+              card=f'''<article class="story-card" data-search="바리공주 바리데기 신화 Princess Bari">
+          <a href="/board/folktales/1" style="display:block;border:0;color:inherit">
+          <div class="story-cover"><img src="{img}" alt="약수를 긷는 바리공주" style="width:100%;height:100%;object-fit:cover"></div>
+          <small>01 · <span data-bari-en="Myth">신화</span></small>
+          <h3 data-bari-en="Princess Bari">바리공주</h3>
+          <p data-bari-en="The abandoned daughter sets out to save her parents.">자신을 버린 부모를 살리러, 일곱째 딸이 길을 나섰다.</p>
+          <span class="story-more" data-bari-en="Read in Korean →">이야기 읽기 →</span></a></article>'''
+              for i in reversed(range(5)):
+                  m=cards[i]
+                  s=s[:m.start()]+(card if i==0 else '')+s[m.end():]
+              s=re.sub(r'''<img\b(?=[^>]*Sun and moon — temporary illustration)[^>]*>''',f'<img alt="바리공주" src="{img}">',s,flags=re.I)
+              s=s.replace('테스트 · 5편','총 1편').replace('Preview · 5 entries','1 story')
+              script='''<script>
+          (function(){
+          const grid=document.querySelector('#story-archive .story-grid');
+          if(!grid)return;
+          const labels=Array.from(grid.querySelectorAll('[data-bari-en]'),e=>[e,e.textContent]);
+          function update(){
+          const en=document.querySelector('button[aria-pressed="true"]')?.textContent.trim()==='English'||document.documentElement.lang==='en';
+          for(const [e,k] of labels)e.textContent=en?e.dataset.bariEn:k;
+          const count=document.querySelector('#story-archive .story-tools small');
+          if(count)count.textContent=en?'1 story':'총 1편';
+          }
+          window.addEventListener('load',update);
+          document.addEventListener('click',()=>requestAnimationFrame(update));
+          update();
+          })();
+          </script>'''
+              if s.count('</body>')!=1 or s.count('class="story-card"')!=1: raise RuntimeError('Invalid output')
+              return s.replace('</body>',script+'</body>')
+          import os,json,hashlib,re,subprocess,tempfile,urllib.request,secrets,time,shutil
+          from pathlib import Path
+          env=os.environ
+          host='wkrof.dothome.co.kr'
+          def digest(data): return hashlib.sha256(data).hexdigest()
+          def require(ok,msg):
+              if not ok: raise RuntimeError(msg)
+          def status(state,msg):
+              base=env['GITHUB_REPOSITORY']
+              body=dict(context='KNNN / Bari build',state=state,description=msg,target_url=env['GITHUB_SERVER_URL']+'/'+base+'/actions/runs/'+env['GITHUB_RUN_ID'])
+              url=env['GITHUB_API_URL']+'/repos/'+base+'/statuses/'+env['GITHUB_SHA']
+              urllib.request.urlopen(urllib.request.Request(url,json.dumps(body).encode(),{'Authorization':'Bearer '+env['TOKEN'],'Content-Type':'application/json'}),timeout=15).close()
+          def public(url):
+              with urllib.request.urlopen(url+'?v='+secrets.token_hex(8),timeout=15) as resp:
+                  require(resp.url.split('?')[0]==url,'Unexpected redirect')
+                  return digest(resp.read(3000001))
+
+          url='https://knnn.co.kr/app/theme/basic/editorial/folktales.html'
+          try:
+              with urllib.request.urlopen(url,timeout=25) as resp:
+                  require(resp.url==url,'Redirect')
+                  raw=resp.read(12000001)
+              require(len(raw)<=12000000,'Page size')
+              new=render(raw.decode('utf8')).encode()
+              require(b'<?' not in new,'Static files only')
+              Path('folktales.html').write_bytes(new)
+              Path('before.sha').write_text(digest(raw))
+              status('success','Prepared folktales.html')
+          except Exception as ex:
+              status('failure','Page check failed: '+type(ex).__name__)
+              raise
+      - uses: actions/upload-artifact@v4
+        with:
+          name: folktales-bari
+          path: folktales.html
+          retention-days: 7
+      - name: Verify request and publish only a matching revision
+        shell: python
+        env:
+          LOGIN: ${{ secrets.DOTHOME_USER }}
+          SSHPASS: ${{ secrets.DOTHOME_PASSWORD }}
+          TRUST: ${{ secrets.DOTHOME_KNOWN_HOSTS }}
+          TOKEN: ${{ github.token }}
+        run: |
+          import os,json,hashlib,re,subprocess,tempfile,urllib.request,secrets,time,shutil
+          from pathlib import Path
+          env=os.environ
+          host='wkrof.dothome.co.kr'
+          def digest(data): return hashlib.sha256(data).hexdigest()
+          def require(ok,msg):
+              if not ok: raise RuntimeError(msg)
+          def status(state,msg):
+              base=env['GITHUB_REPOSITORY']
+              body=dict(context='KNNN / Bari release',state=state,description=msg,target_url=env['GITHUB_SERVER_URL']+'/'+base+'/actions/runs/'+env['GITHUB_RUN_ID'])
+              url=env['GITHUB_API_URL']+'/repos/'+base+'/statuses/'+env['GITHUB_SHA']
+              urllib.request.urlopen(urllib.request.Request(url,json.dumps(body).encode(),{'Authorization':'Bearer '+env['TOKEN'],'Content-Type':'application/json'}),timeout=15).close()
+          def public(url):
+              with urllib.request.urlopen(url+'?v='+secrets.token_hex(8),timeout=15) as resp:
+                  require(resp.url.split('?')[0]==url,'Unexpected redirect')
+                  return digest(resp.read(12000001))
+
+          def deploy(before,after,data):
+              require(all(env.get(k) for k in ['LOGIN','SSHPASS','TRUST']),'Missing deployment settings')
+              require(re.fullmatch('[A-Za-z0-9_-]+',env['LOGIN']),'Invalid login format')
+              if not shutil.which('sshpass'):
+                  subprocess.run(['sudo','apt-get','install','-y','sshpass'],check=True,env={'PATH':env['PATH']})
+              url='https://knnn.co.kr/app/theme/basic/editorial/folktales.html'
+              current=public(url)
+              if current==after: return 'Already published'
+              require(current==before,'Public revision changed')
+              keys=Path(env['RUNNER_TEMP'])/'known_hosts'
+              keys.write_text(env['TRUST'])
+              keys.chmod(0o600)
+              subprocess.run(['ssh-keygen','-F','['+host+']:2022','-f',str(keys)],check=True,stdout=subprocess.DEVNULL)
+              def remote(cmd,source=b''):
+                  subprocess.run(['sshpass','-e','ssh','-F','/dev/null','-p','2022','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(keys),'-o','ConnectTimeout=15','-o','NumberOfPasswordPrompts=1','-o','PreferredAuthentications=password','-l',env['LOGIN'],host,cmd],input=source,check=True,timeout=60,env={'PATH':env['PATH'],'SSHPASS':env['SSHPASS']})
+              tag=secrets.token_hex(12)
+              start='''set -eu
+          umask 077
+          cd "$HOME/html/app/theme/basic/editorial"
+          test -f folktales.html && test ! -L folktales.html || exit 1
+          backup="$HOME/.knnn-backups"
+          mkdir -p "$backup"
+          test ! -L "$backup"
+          chmod 700 "$backup"
+          check() { test "$(sha256sum "$1" | cut -d " " -f1)" = "$2"; }
+          tmp=.knnn-TAG.tmp
+          saved="$backup/TAG.html"
+          trap 'rm -f "$tmp"' EXIT
+          '''.replace('TAG',tag)
+              print('Backup ID:',tag,flush=True)
+              remote(start+f'''check folktales.html {before}
+          cp folktales.html "$saved"
+          check "$saved" {before}
+          set -C
+          cat > "$tmp"
+          check "$tmp" {after}
+          chmod 644 "$tmp"
+          check folktales.html {before}
+          mv -f "$tmp" folktales.html
+          ''',data)
+              for delay in (2,5,10):
+                  time.sleep(delay)
+                  try:
+                      if public(url)==after: return 'Published and verified'
+                  except OSError: pass
+              remote(start+f'''check folktales.html {after}
+          check "$saved" {before}
+          cp "$saved" "$tmp"
+          chmod 644 "$tmp"
+          check folktales.html {after}
+          mv -f "$tmp" folktales.html
+          check folktales.html {before}
+          ''')
+              raise RuntimeError('Public check failed; restored previous server file')
+
+          try:
+              data=Path('folktales.html').read_bytes()
+              status('success',deploy(Path('before.sha').read_text(),digest(data),data))
+          except Exception as ex:
+              status('failure','Missing deployment settings' if str(ex)=='Missing deployment settings' else 'Deployment failed: '+type(ex).__name__)
+              raise
