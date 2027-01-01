@@ -15,13 +15,7 @@ jobs:
     if: github.ref == 'refs/heads/wish-work'
     runs-on: ubuntu-latest
     timeout-minutes: 6
-    environment: knnn-deploy
     steps:
-      - name: Verify deployment settings without sending credentials
-        env:
-          READY: ${{ secrets.DOTHOME_USER != '' && secrets.DOTHOME_PASSWORD != '' && secrets.DOTHOME_KNOWN_HOSTS != '' }}
-        run: |
-          if [ "$READY" != true ]; then echo "::error::Deployment login or trusted server key missing"; exit 1; fi
       - name: Prepare and verify the folktales page only
         shell: python
         env:
@@ -81,12 +75,13 @@ jobs:
                   require(resp.url.split('?')[0]==url,'Unexpected redirect')
                   return digest(resp.read(3000001))
 
-          url='https://knnn.co.kr/app/theme/basic/editorial/folktales.html'
+          url='https://wkrof.dothome.co.kr/app/theme/basic/editorial/folktales.html'
           try:
               with urllib.request.urlopen(url,timeout=25) as resp:
                   require(resp.url==url,'Redirect')
                   raw=resp.read(12000001)
               require(len(raw)<=12000000,'Page size')
+              Path('folktales-original.html').write_bytes(raw)
               new=render(raw.decode('utf8')).encode()
               require(b'<?' not in new,'Static files only')
               Path('folktales.html').write_bytes(new)
@@ -98,91 +93,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: folktales-bari
-          path: folktales.html
+          path: |
+            folktales.html
+            folktales-original.html
           retention-days: 7
-      - name: Verify request and publish only a matching revision
-        shell: python
-        env:
-          LOGIN: ${{ secrets.DOTHOME_USER }}
-          SSHPASS: ${{ secrets.DOTHOME_PASSWORD }}
-          TRUST: ${{ secrets.DOTHOME_KNOWN_HOSTS }}
-          TOKEN: ${{ github.token }}
-        run: |
-          import os,json,hashlib,re,subprocess,tempfile,urllib.request,secrets,time,shutil
-          from pathlib import Path
-          env=os.environ
-          host='wkrof.dothome.co.kr'
-          def digest(data): return hashlib.sha256(data).hexdigest()
-          def require(ok,msg):
-              if not ok: raise RuntimeError(msg)
-          def status(state,msg):
-              base=env['GITHUB_REPOSITORY']
-              body=dict(context='KNNN / Bari release',state=state,description=msg,target_url=env['GITHUB_SERVER_URL']+'/'+base+'/actions/runs/'+env['GITHUB_RUN_ID'])
-              url=env['GITHUB_API_URL']+'/repos/'+base+'/statuses/'+env['GITHUB_SHA']
-              urllib.request.urlopen(urllib.request.Request(url,json.dumps(body).encode(),{'Authorization':'Bearer '+env['TOKEN'],'Content-Type':'application/json'}),timeout=15).close()
-          def public(url):
-              with urllib.request.urlopen(url+'?v='+secrets.token_hex(8),timeout=15) as resp:
-                  require(resp.url.split('?')[0]==url,'Unexpected redirect')
-                  return digest(resp.read(12000001))
-
-          def deploy(before,after,data):
-              require(all(env.get(k) for k in ['LOGIN','SSHPASS','TRUST']),'Missing deployment settings')
-              require(re.fullmatch('[A-Za-z0-9_-]+',env['LOGIN']),'Invalid login format')
-              if not shutil.which('sshpass'):
-                  subprocess.run(['sudo','apt-get','install','-y','sshpass'],check=True,env={'PATH':env['PATH']})
-              url='https://knnn.co.kr/app/theme/basic/editorial/folktales.html'
-              current=public(url)
-              if current==after: return 'Already published'
-              require(current==before,'Public revision changed')
-              keys=Path(env['RUNNER_TEMP'])/'known_hosts'
-              keys.write_text(env['TRUST'])
-              keys.chmod(0o600)
-              subprocess.run(['ssh-keygen','-F','['+host+']:2022','-f',str(keys)],check=True,stdout=subprocess.DEVNULL)
-              def remote(cmd,source=b''):
-                  subprocess.run(['sshpass','-e','ssh','-F','/dev/null','-p','2022','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(keys),'-o','ConnectTimeout=15','-o','NumberOfPasswordPrompts=1','-o','PreferredAuthentications=password','-l',env['LOGIN'],host,cmd],input=source,check=True,timeout=60,env={'PATH':env['PATH'],'SSHPASS':env['SSHPASS']})
-              tag=secrets.token_hex(12)
-              start='''set -eu
-          umask 077
-          cd "$HOME/html/app/theme/basic/editorial"
-          test -f folktales.html && test ! -L folktales.html || exit 1
-          backup="$HOME/.knnn-backups"
-          mkdir -p "$backup"
-          test ! -L "$backup"
-          chmod 700 "$backup"
-          check() { test "$(sha256sum "$1" | cut -d " " -f1)" = "$2"; }
-          tmp=.knnn-TAG.tmp
-          saved="$backup/TAG.html"
-          trap 'rm -f "$tmp"' EXIT
-          '''.replace('TAG',tag)
-              print('Backup ID:',tag,flush=True)
-              remote(start+f'''check folktales.html {before}
-          cp folktales.html "$saved"
-          check "$saved" {before}
-          set -C
-          cat > "$tmp"
-          check "$tmp" {after}
-          chmod 644 "$tmp"
-          check folktales.html {before}
-          mv -f "$tmp" folktales.html
-          ''',data)
-              for delay in (2,5,10):
-                  time.sleep(delay)
-                  try:
-                      if public(url)==after: return 'Published and verified'
-                  except OSError: pass
-              remote(start+f'''check folktales.html {after}
-          check "$saved" {before}
-          cp "$saved" "$tmp"
-          chmod 644 "$tmp"
-          check folktales.html {after}
-          mv -f "$tmp" folktales.html
-          check folktales.html {before}
-          ''')
-              raise RuntimeError('Public check failed; restored previous server file')
-
-          try:
-              data=Path('folktales.html').read_bytes()
-              status('success',deploy(Path('before.sha').read_text(),digest(data),data))
-          except Exception as ex:
-              status('failure','Missing deployment settings' if str(ex)=='Missing deployment settings' else 'Deployment failed: '+type(ex).__name__)
-              raise
