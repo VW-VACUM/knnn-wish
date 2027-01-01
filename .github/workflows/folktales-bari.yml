@@ -17,6 +17,11 @@ jobs:
     timeout-minutes: 6
     environment: knnn-deploy
     steps:
+      - name: Verify deployment settings without sending credentials
+        env:
+          READY: ${{ secrets.DOTHOME_USER != '' && secrets.DOTHOME_PASSWORD != '' && secrets.DOTHOME_KNOWN_HOSTS != '' }}
+        run: |
+          if [ "$READY" != true ]; then echo "::error::Deployment login or trusted server key missing"; exit 1; fi
       - name: Prepare and verify the folktales page only
         shell: python
         env:
